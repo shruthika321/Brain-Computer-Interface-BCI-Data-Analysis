@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans,system-ui);background:transparent;color:var(--color-text-primary,#111);font-size:14px}
+h2{font-size:18px;font-weight:500;margin-bottom:1rem}
+h3{font-size:15px;font-weight:500;margin-bottom:.5rem}
+
+.app{padding:1rem 0}
+.nav{display:flex;gap:6px;margin-bottom:1.5rem;flex-wrap:wrap}
+.nav button{padding:6px 14px;border-radius:20px;border:.5px solid var(--color-border-secondary,#ccc);background:transparent;color:var(--color-text-secondary,#555);font-size:13px;cursor:pointer;transition:all .15s}
+.nav button.active{background:var(--color-text-primary,#111);color:var(--color-background-primary,#fff);border-color:transparent}
+.nav button:hover:not(.active){background:var(--color-background-secondary,#f5f5f5)}
+
+.section{display:none}.section.active{display:block}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem}
+
+.card{background:var(--color-background-primary,#fff);border:.5px solid var(--color-border-tertiary,rgba(0,0,0,.15));border-radius:12px;padding:1rem 1.25rem}
+.metric-card{background:var(--color-background-secondary,#f5f5f5);border-radius:8px;padding:1rem;text-align:center}
+.metric-label{font-size:12px;color:var(--color-text-secondary,#666);margin-bottom:4px}
+.metric-value{font-size:22px;font-weight:500}
+.metric-unit{font-size:12px;color:var(--color-text-secondary,#666);margin-top:2px}
+
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:500}
+.badge-blue{background:#E6F1FB;color:#0C447C}
+.badge-green{background:#EAF3DE;color:#3B6D11}
+.badge-amber{background:#FAEEDA;color:#854F0B}
+.badge-red{background:#FCEBEB;color:#A32D2D}
+.badge-purple{background:#EEEDFE;color:#3C3489}
+.badge-teal{background:#E1F5EE;color:#0F6E56}
+
+.chart-wrap{position:relative;width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px;font-size:12px;color:var(--color-text-secondary,#666)}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend-dot{width:10px;height:10px;border-radius:2px}
+
+.electrode-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-bottom:.5rem}
+.electrode{aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:500;cursor:pointer;border:1.5px solid transparent;transition:all .15s}
+.electrode:hover{transform:scale(1.15)}
+
+.signal-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:1rem}
+.signal-controls label{font-size:12px;color:var(--color-text-secondary,#666)}
+.signal-controls select{padding:4px 8px;border:.5px solid var(--color-border-secondary,#ccc);border-radius:6px;background:transparent;font-size:13px;color:var(--color-text-primary,#111)}
+
+.band-bar-wrap{margin-bottom:.6rem}
+.band-label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px}
+.band-bar-bg{height:8px;border-radius:4px;background:var(--color-background-secondary,#eee);overflow:hidden}
+.band-bar-fill{height:100%;border-radius:4px;transition:width .4s}
+
+.event-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:.5px solid var(--color-border-tertiary,rgba(0,0,0,.1))}
+.event-row:last-child{border-bottom:none}
+.event-time{font-size:11px;color:var(--color-text-secondary,#666);min-width:50px;font-variant-numeric:tabular-nums}
+.event-desc{font-size:13px;flex:1}
+
+.status-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:.5px solid var(--color-border-tertiary,rgba(0,0,0,.1))}
+.status-row:last-child{border-bottom:none}
+.status-key{font-size:12px;color:var(--color-text-secondary,#666)}
+.status-val{font-size:13px;font-weight:500}
+
+.animate-pulse{animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+.live-dot{width:8px;height:8px;border-radius:50%;background:#1D9E75;display:inline-block;animation:pulse 1.5s ease-in-out infinite;margin-right:6px}
+
+.progress-ring{transform:rotate(-90deg)}
+</style>
+</head>
+<body>
+<div class="app">
+<h2 style="display:flex;align-items:center;gap:8px">
+  <span class="live-dot"></span>
+  BCI Neural Signal Analysis
+  <span class="badge badge-teal" style="margin-left:auto">Live</span>
+</h2>
+
+<nav class="nav" role="tablist">
+  <button class="active" onclick="showSection('overview',this)">Overview</button>
+  <button onclick="showSection('signals',this)">Raw Signals</button>
+  <button onclick="showSection('frequency',this)">Frequency Analysis</button>
+  <button onclick="showSection('topomap',this)">Topographic Map</button>
+  <button onclick="showSection('events',this)">Event Log</button>
+  <button onclick="showSection('classification',this)">Classification</button>
+</nav>
+
+<!-- OVERVIEW -->
+<div id="overview" class="section active">
+  <div class="grid-4" style="margin-bottom:1rem">
+    <div class="metric-card">
+      <div class="metric-label">Sampling Rate</div>
+      <div class="metric-value" style="color:#185FA5">256</div>
+      <div class="metric-unit">Hz</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Active Channels</div>
+      <div class="metric-value" style="color:#0F6E56">32</div>
+      <div class="metric-unit">electrodes</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Signal Quality</div>
+      <div class="metric-value" style="color:#3B6D11">94</div>
+      <div class="metric-unit">% good</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Session Duration</div>
+      <div class="metric-value" id="duration">0:00</div>
+      <div class="metric-unit">mm:ss</div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:1rem">
+    <div class="card">
+      <h3>Power Spectral Density — Pz</h3>
+      <div class="chart-wrap" style="height:200px"><canvas id="psdChart" role="img" aria-label="Power spectral density chart showing delta through gamma bands">PSD across frequency bands</canvas></div>
+    </div>
+    <div class="card">
+      <h3>Band Power Over Time</h3>
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#534AB7"></span>Alpha</span>
+        <span><span class="legend-dot" style="background:#1D9E75"></span>Beta</span>
+        <span><span class="legend-dot" style="background:#BA7517"></span>Theta</span>
+        <span><span class="legend-dot" style="background:#D85A30"></span>Gamma</span>
+      </div>
+      <div class="chart-wrap" style="height:175px"><canvas id="bandTimeChart" role="img" aria-label="Band power over time for alpha, beta, theta, gamma">Band powers changing over time</canvas></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Current Band Distribution</h3>
+      <div style="margin-top:.5rem">
+        <div class="band-bar-wrap"><div class="band-label"><span>Delta (0.5–4 Hz)</span><span id="db">28%</span></div><div class="band-bar-bg"><div class="band-bar-fill" id="db-bar" style="width:28%;background:#888780"></div></div></div>
+        <div class="band-bar-wrap"><div class="band-label"><span>Theta (4–8 Hz)</span><span id="tb">22%</span></div><div class="band-bar-bg"><div class="band-bar-fill" id="tb-bar" style="width:22%;background:#BA7517"></div></div></div>
+        <div class="band-bar-wrap"><div class="band-label"><span>Alpha (8–13 Hz)</span><span id="ab">31%</span></div><div class="band-bar-bg"><div class="band-bar-fill" id="ab-bar" style="width:31%;background:#534AB7"></div></div></div>
+        <div class="band-bar-wrap"><div class="band-label"><span>Beta (13–30 Hz)</span><span id="bb">14%</span></div><div class="band-bar-bg"><div class="band-bar-fill" id="bb-bar" style="width:14%;background:#1D9E75"></div></div></div>
+        <div class="band-bar-wrap"><div class="band-label"><span>Gamma (30–100 Hz)</span><span id="gb">5%</span></div><div class="band-bar-bg"><div class="band-bar-fill" id="gb-bar" style="width:5%;background:#D85A30"></div></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>System Status</h3>
+      <div style="margin-top:.5rem">
+        <div class="status-row"><span class="status-key">Impedance (avg)</span><span class="status-val" id="impedance">4.2 kΩ <span class="badge badge-green">Good</span></span></div>
+        <div class="status-row"><span class="status-key">Noise floor</span><span class="status-val">0.8 µV RMS</span></div>
+        <div class="status-row"><span class="status-key">Artifacts detected</span><span class="status-val" id="artCount">3 <span class="badge badge-amber">Mild</span></span></div>
+        <div class="status-row"><span class="status-key">Reference</span><span class="status-val">Cz (common avg)</span></div>
+        <div class="status-row"><span class="status-key">Filter</span><span class="status-val">0.1–100 Hz bandpass</span></div>
+        <div class="status-row"><span class="status-key">Notch</span><span class="status-val">50 Hz</span></div>
+        <div class="status-row"><span class="status-key">Protocol</span><span class="status-val"><span class="badge badge-purple">Motor Imagery</span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RAW SIGNALS -->
+<div id="signals" class="section">
+  <div class="signal-controls">
+    <label>Channel: <select id="chanSel" onchange="updateSignalChart()">
+      <option value="Fp1">Fp1</option><option value="Fp2">Fp2</option>
+      <option value="F3">F3</option><option value="Fz" selected>Fz</option>
+      <option value="F4">F4</option><option value="C3">C3</option>
+      <option value="Cz">Cz</option><option value="C4">C4</option>
+      <option value="P3">P3</option><option value="Pz">Pz</option>
+      <option value="P4">P4</option><option value="Oz">Oz</option>
+    </select></label>
+    <label>Time window: <select id="windowSel" onchange="updateSignalChart()">
+      <option value="2">2 s</option><option value="5" selected>5 s</option><option value="10">10 s</option>
+    </select></label>
+    <label>Amplitude: <select id="ampSel" onchange="updateSignalChart()">
+      <option value="25">±25 µV</option><option value="50" selected>±50 µV</option><option value="100">±100 µV</option>
+    </select></label>
+  </div>
+  <div class="card" style="margin-bottom:1rem">
+    <h3 id="sigTitle">Raw EEG — Fz</h3>
+    <div class="chart-wrap" style="height:220px"><canvas id="rawChart" role="img" aria-label="Raw EEG signal waveform">Raw EEG waveform</canvas></div>
+  </div>
+  <div class="card">
+    <h3>Multi-channel overview (8 ch)</h3>
+    <div class="chart-wrap" style="height:260px"><canvas id="multiChart" role="img" aria-label="Multi-channel EEG overview">Multi-channel EEG</canvas></div>
+  </div>
+</div>
+
+<!-- FREQUENCY ANALYSIS -->
+<div id="frequency" class="section">
+  <div class="grid-2" style="margin-bottom:1rem">
+    <div class="card">
+      <h3>FFT Spectrum — Fz</h3>
+      <div class="chart-wrap" style="height:220px"><canvas id="fftChart" role="img" aria-label="FFT spectrum from 0 to 50 Hz">FFT frequency spectrum</canvas></div>
+    </div>
+    <div class="card">
+      <h3>Spectrogram (0–50 Hz)</h3>
+      <canvas id="spectrogramCanvas" width="320" height="220" style="width:100%;height:220px;border-radius:6px"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Channel × Band Power Matrix</h3>
+    <div class="chart-wrap" style="height:220px"><canvas id="heatChart" role="img" aria-label="Heatmap of band power by channel">Band power heatmap</canvas></div>
+  </div>
+</div>
+
+<!-- TOPOMAP -->
+<div id="topomap" class="section">
+  <div class="grid-2">
+    <div class="card">
+      <h3>Topographic Map</h3>
+      <div style="display:flex;gap:8px;margin-bottom:.75rem;flex-wrap:wrap">
+        <label style="font-size:12px;color:var(--color-text-secondary)">Band:
+          <select id="topoband" onchange="drawTopo()" style="margin-left:4px;padding:3px 6px;border:.5px solid var(--color-border-secondary);border-radius:6px;font-size:12px;background:transparent;color:var(--color-text-primary)">
+            <option value="delta">Delta</option><option value="theta">Theta</option>
+            <option value="alpha" selected>Alpha</option><option value="beta">Beta</option><option value="gamma">Gamma</option>
+          </select>
+        </label>
+      </div>
+      <canvas id="topoCanvas" width="320" height="320" style="width:100%;max-width:320px;display:block;margin:0 auto"></canvas>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:.5rem;justify-content:center">
+        <span style="font-size:11px;color:var(--color-text-secondary)">Low</span>
+        <canvas id="legendCanvas" width="160" height="12" style="border-radius:3px"></canvas>
+        <span style="font-size:11px;color:var(--color-text-secondary)">High</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Channel Power Ranking</h3>
+      <div id="channelRanking" style="margin-top:.25rem"></div>
+    </div>
+  </div>
+</div>
+
+<!-- EVENTS -->
+<div id="events" class="section">
+  <div class="grid-2">
+    <div class="card">
+      <h3>Event Timeline</h3>
+      <div class="chart-wrap" style="height:200px"><canvas id="eventChart" role="img" aria-label="Event timeline chart">Event timeline</canvas></div>
+    </div>
+    <div class="card">
+      <h3>ERP — Event-Related Potential</h3>
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#534AB7"></span>Left MI</span>
+        <span><span class="legend-dot" style="background:#D85A30"></span>Right MI</span>
+        <span><span class="legend-dot" style="background:#888780"></span>Rest</span>
+      </div>
+      <div class="chart-wrap" style="height:175px"><canvas id="erpChart" role="img" aria-label="Event-related potential waveforms">ERP waveforms</canvas></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:1rem">
+    <h3>Event Log</h3>
+    <div id="eventLog"></div>
+  </div>
+</div>
+
+<!-- CLASSIFICATION -->
+<div id="classification" class="section">
+  <div class="grid-4" style="margin-bottom:1rem">
+    <div class="metric-card">
+      <div class="metric-label">Accuracy</div>
+      <div class="metric-value" style="color:#3B6D11">87.4%</div>
+      <div class="metric-unit">cross-val</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Trials</div>
+      <div class="metric-value" style="color:#185FA5">240</div>
+      <div class="metric-unit">total</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">ITR</div>
+      <div class="metric-value" style="color:#534AB7">28.6</div>
+      <div class="metric-unit">bits/min</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Latency</div>
+      <div class="metric-value" style="color:#0F6E56">310</div>
+      <div class="metric-unit">ms</div>
+    </div>
+  </div>
+  <div class="grid-2" style="margin-bottom:1rem">
+    <div class="card">
+      <h3>Confusion Matrix</h3>
+      <div class="chart-wrap" style="height:220px"><canvas id="cmChart" role="img" aria-label="Confusion matrix for BCI classification">Confusion matrix</canvas></div>
+    </div>
+    <div class="card">
+      <h3>Feature Importance (CSP)</h3>
+      <div class="chart-wrap" style="height:220px"><canvas id="cspChart" role="img" aria-label="CSP feature importance">CSP features</canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>ROC Curves — Motor Imagery Classes</h3>
+    <div class="legend">
+      <span><span class="legend-dot" style="background:#534AB7"></span>Left hand (AUC=0.91)</span>
+      <span><span class="legend-dot" style="background:#D85A30"></span>Right hand (AUC=0.89)</span>
+      <span><span class="legend-dot" style="background:#1D9E75"></span>Both hands (AUC=0.86)</span>
+      <span><span class="legend-dot" style="background:#888780"></span>Rest (AUC=0.94)</span>
+    </div>
+    <div class="chart-wrap" style="height:220px"><canvas id="rocChart" role="img" aria-label="ROC curves for four motor imagery classes">ROC curves</canvas></div>
+  </div>
+</div>
+</div>
+
+<script>
+let charts={},tick=0,startTime=Date.now();
+
+function showSection(id,btn){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+  if(id==='signals')setTimeout(initSignalCharts,50);
+  if(id==='frequency')setTimeout(initFreqCharts,50);
+  if(id==='topomap'){setTimeout(()=>{drawTopo();buildRanking();},50)}
+  if(id==='events')setTimeout(initEventCharts,50);
+  if(id==='classification')setTimeout(initClassCharts,50);
+}
+
+function rng(seed){let x=Math.sin(seed+1)*10000;return x-Math.floor(x)}
+
+function eegWave(t,ch,amp=30){
+  const f={Fp1:1.2,Fp2:1.3,F3:1.1,Fz:1.0,F4:1.0,C3:0.9,Cz:1.0,C4:0.9,P3:0.8,Pz:0.85,P4:0.8,Oz:0.75}[ch]||1;
+  return amp*f*(
+    0.4*Math.sin(2*Math.PI*10*t+rng(ch.length)*Math.PI)+ // alpha 10Hz
+    0.2*Math.sin(2*Math.PI*20*t+rng(ch.length*2)*Math.PI)+ // beta
+    0.3*Math.sin(2*Math.PI*5*t+rng(ch.length*3)*Math.PI)+ // theta
+    0.15*Math.sin(2*Math.PI*2*t)+ // delta
+    0.08*(Math.random()-0.5)*6 // noise
+  );
+}
+
+function psd(f){
+  if(f<0.5)return 0;
+  const d=80/(f*f),th=15/f,a=f>7&&f<14?35*Math.exp(-0.3*Math.pow(f-10,2)):0;
+  const b=f>13&&f<30?8:0,g=f>30?3:0;
+  return (d+th+a+b+g)*(0.9+0.2*Math.random());
+}
+
+function initOverviewCharts(){
+  const freqs=Array.from({length:100},(_,i)=>i*0.5+0.5);
+  if(!charts.psd){
+    charts.psd=new Chart(document.getElementById('psdChart'),{
+      type:'line',
+      data:{labels:freqs.map(f=>f.toFixed(1)),datasets:[{label:'Power (µV²/Hz)',data:freqs.map(psd),borderColor:'#534AB7',backgroundColor:'rgba(83,74,183,0.12)',fill:true,tension:.3,pointRadius:0,borderWidth:1.5}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+        scales:{x:{title:{display:true,text:'Frequency (Hz)',font:{size:11}},ticks:{maxTicksLimit:10}},
+                y:{title:{display:true,text:'Power (µV²/Hz)',font:{size:11}},ticks:{maxTicksLimit:6}}}}
+    });
+  }
+  const tLabels=Array.from({length:30},(_,i)=>i+' s');
+  if(!charts.bandTime){
+    charts.bandTime=new Chart(document.getElementById('bandTimeChart'),{
+      type:'line',
+      data:{labels:tLabels,datasets:[
+        {label:'Alpha',data:tLabels.map((_,i)=>28+10*Math.sin(i/4)+3*(Math.random()-.5)),borderColor:'#534AB7',tension:.4,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Beta',data:tLabels.map((_,i)=>12+4*Math.sin(i/3+1)+2*(Math.random()-.5)),borderColor:'#1D9E75',tension:.4,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Theta',data:tLabels.map((_,i)=>18+6*Math.sin(i/5+2)+2*(Math.random()-.5)),borderColor:'#BA7517',tension:.4,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Gamma',data:tLabels.map((_,i)=>4+2*Math.sin(i/2)+1*(Math.random()-.5)),borderColor:'#D85A30',tension:.4,pointRadius:0,borderWidth:1.5,fill:false},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+        scales:{x:{ticks:{maxTicksLimit:8}},y:{title:{display:true,text:'µV²',font:{size:11}},ticks:{maxTicksLimit:5}}}}
+    });
+  }
+}
+
+function updateSignalChart(){
+  const ch=document.getElementById('chanSel').value;
+  const win=parseInt(document.getElementById('windowSel').value);
+  const amp=parseInt(document.getElementById('ampSel').value);
+  document.getElementById('sigTitle').textContent='Raw EEG — '+ch;
+  const sr=256,n=sr*win;
+  const data=Array.from({length:n},(_,i)=>eegWave(i/sr,ch,amp*0.6));
+  const labels=Array.from({length:n},(_,i)=>i%sr===0?(i/sr).toFixed(0):'');
+  if(charts.raw){charts.raw.destroy();}
+  charts.raw=new Chart(document.getElementById('rawChart'),{
+    type:'line',
+    data:{labels,datasets:[{label:'µV',data,borderColor:'#185FA5',backgroundColor:'transparent',tension:0,pointRadius:0,borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},animation:false,
+      scales:{x:{ticks:{maxTicksLimit:win+1,callback:(v,i)=>labels[i]},title:{display:true,text:'Time (s)',font:{size:11}}},
+              y:{min:-amp,max:amp,title:{display:true,text:'Amplitude (µV)',font:{size:11}},ticks:{maxTicksLimit:6}}}}
+  });
+}
+
+function initSignalCharts(){
+  updateSignalChart();
+  const channels=['Fp1','Fp2','F3','Fz','C3','Cz','P3','Oz'];
+  const sr=256,win=5,n=sr*win;
+  const offsets={Fp1:7,Fp2:6,F3:5,Fz:4,C3:3,Cz:2,P3:1,Oz:0};
+  const colors=['#534AB7','#185FA5','#1D9E75','#0F6E56','#BA7517','#D85A30','#A32D2D','#888780'];
+  if(charts.multi){charts.multi.destroy();}
+  const labels=Array.from({length:n},(_,i)=>i%sr===0?(i/sr).toFixed(0):'');
+  charts.multi=new Chart(document.getElementById('multiChart'),{
+    type:'line',
+    data:{labels,datasets:channels.map((ch,ci)=>({
+      label:ch,
+      data:Array.from({length:n},(_,i)=>eegWave(i/sr,ch,15)+offsets[ch]*35),
+      borderColor:colors[ci],backgroundColor:'transparent',tension:0,pointRadius:0,borderWidth:.8
+    }))},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:true,position:'right',labels:{boxWidth:10,font:{size:10}}}},
+      scales:{x:{ticks:{maxTicksLimit:6,callback:(v,i)=>labels[i]},title:{display:true,text:'Time (s)',font:{size:11}}},
+              y:{ticks:{display:false},grid:{display:false}}}}
+  });
+}
+
+function initFreqCharts(){
+  const freqs=Array.from({length:50},(_,i)=>i+1);
+  if(!charts.fft||!document.getElementById('fftChart').chart){
+    charts.fft=new Chart(document.getElementById('fftChart'),{
+      type:'bar',
+      data:{labels:freqs,datasets:[{label:'Power',data:freqs.map(f=>psd(f)),
+        backgroundColor:freqs.map(f=>f<=4?'rgba(136,135,128,.7)':f<=8?'rgba(186,117,23,.7)':f<=13?'rgba(83,74,183,.7)':f<=30?'rgba(29,158,117,.7)':'rgba(216,90,48,.7)'),
+        borderColor:'transparent'}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+        scales:{x:{title:{display:true,text:'Frequency (Hz)',font:{size:11}},ticks:{maxTicksLimit:10}},
+                y:{title:{display:true,text:'Power (µV²/Hz)',font:{size:11}},ticks:{maxTicksLimit:5}}}}
+    });
+  }
+  drawSpectrogram();
+  initHeatmap();
+}
+
+function drawSpectrogram(){
+  const c=document.getElementById('spectrogramCanvas'),ctx=c.getContext('2d');
+  const W=c.width,H=c.height,bands=50,timeSteps=80;
+  const img=ctx.createImageData(W,H);
+  for(let t=0;t<timeSteps;t++){
+    for(let f=0;f<bands;f++){
+      const pow=psd(f+1)*(0.7+0.6*Math.sin(t/10+f/8)*(Math.random()+0.5));
+      const norm=Math.min(1,pow/60);
+      const x=Math.floor(t/timeSteps*W);
+      const y=Math.floor((1-f/bands)*H);
+      const pw=Math.ceil(W/timeSteps)+1,ph=Math.ceil(H/bands)+1;
+      const r=norm<0.5?Math.floor(norm*2*83):83+Math.floor((norm-.5)*2*172);
+      const g=norm<0.5?Math.floor(norm*2*74):74+Math.floor((norm-.5)*2*(-74));
+      const b=norm<0.5?183+Math.floor(norm*2*(29-183)):29;
+      for(let dx=0;dx<pw;dx++)for(let dy=0;dy<ph;dy++){
+        const px=x+dx,py=y-dy;
+        if(px>=0&&px<W&&py>=0&&py<H){
+          const idx=(py*W+px)*4;
+          img.data[idx]=r;img.data[idx+1]=g;img.data[idx+2]=b;img.data[idx+3]=255;
+        }
+      }
+    }
+  }
+  ctx.putImageData(img,0,0);
+  ctx.fillStyle='rgba(0,0,0,0.7)';ctx.font='10px system-ui';ctx.fillStyle='white';
+  [4,8,13,30,50].forEach(f=>{const y=Math.floor((1-f/50)*H);ctx.fillText(f+'Hz',2,y);});
+  ctx.fillText('0s',5,H-3);ctx.fillText('time →',W/2-20,H-3);
+}
+
+function initHeatmap(){
+  const channels=['Fp1','Fz','Cz','Pz','C3','C4','O1','O2'];
+  const bands=['δ','θ','α','β','γ'];
+  const data=channels.map((_,ci)=>bands.map((_,bi)=>20+50*rng(ci*7+bi*3)));
+  if(!charts.heat){
+    charts.heat=new Chart(document.getElementById('heatChart'),{
+      type:'bar',
+      data:{labels:channels,datasets:bands.map((b,bi)=>({
+        label:b,
+        data:data.map(d=>d[bi]),
+        backgroundColor:['rgba(136,135,128,.75)','rgba(186,117,23,.75)','rgba(83,74,183,.75)','rgba(29,158,117,.75)','rgba(216,90,48,.75)'][bi]
+      }))},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,position:'right',labels:{boxWidth:10,font:{size:10}}}},
+        scales:{x:{stacked:false},y:{title:{display:true,text:'Power (µV²)',font:{size:11}},ticks:{maxTicksLimit:5}}}}
+    });
+  }
+}
+
+const electrodePos={
+  Fp1:[0.35,0.1],Fp2:[0.65,0.1],F7:[0.15,0.28],F3:[0.35,0.28],Fz:[0.5,0.26],F4:[0.65,0.28],F8:[0.85,0.28],
+  T3:[0.12,0.5],C3:[0.3,0.5],Cz:[0.5,0.5],C4:[0.7,0.5],T4:[0.88,0.5],
+  T5:[0.15,0.72],P3:[0.35,0.72],Pz:[0.5,0.72],P4:[0.65,0.72],T6:[0.85,0.72],
+  O1:[0.35,0.9],Oz:[0.5,0.9],O2:[0.65,0.9]
+};
+
+const bandBase={
+  delta:{Fp1:45,Fp2:43,F7:40,F3:38,Fz:36,F4:38,F8:40,T3:52,C3:35,Cz:30,C4:35,T4:52,T5:55,P3:42,Pz:38,P4:42,T6:55,O1:40,Oz:35,O2:40},
+  theta:{Fp1:30,Fp2:28,F7:35,F3:40,Fz:42,F4:40,F8:35,T3:38,C3:35,Cz:30,C4:35,T4:38,T5:32,P3:35,Pz:40,P4:35,T6:32,O1:30,Oz:28,O2:30},
+  alpha:{Fp1:15,Fp2:16,F7:20,F3:25,Fz:22,F4:25,F8:20,T3:30,C3:35,Cz:30,C4:35,T4:30,T5:60,P3:70,Pz:80,P4:70,T6:60,O1:85,Oz:90,O2:85},
+  beta:{Fp1:25,Fp2:28,F7:22,F3:35,Fz:40,F4:35,F8:22,T3:28,C3:55,Cz:60,C4:65,T4:28,T5:20,P3:25,Pz:22,P4:25,T6:20,O1:15,Oz:12,O2:15},
+  gamma:{Fp1:8,Fp2:9,F7:7,F3:15,Fz:18,F4:15,F8:7,T3:10,C3:20,Cz:25,C4:22,T4:10,T5:8,P3:12,Pz:10,P4:12,T6:8,O1:5,Oz:4,O2:5}
+};
+
+function drawTopo(){
+  const band=document.getElementById('topoband').value;
+  const vals=bandBase[band];
+  const allV=Object.values(vals);
+  const mn=Math.min(...allV),mx=Math.max(...allV);
+  const c=document.getElementById('topoCanvas'),ctx=c.getContext('2d');
+  const W=c.width,H=c.height;
+  ctx.clearRect(0,0,W,H);
+
+  const isDark=matchMedia('(prefers-color-scheme:dark)').matches;
+
+  ctx.beginPath();ctx.arc(W/2,H/2,W*.44,0,2*Math.PI);
+  ctx.fillStyle=isDark?'#2a2a2a':'#f0f0f0';ctx.fill();
+  ctx.strokeStyle=isDark?'#555':'#aaa';ctx.lineWidth=1.5;ctx.stroke();
+
+  // Interpolate color field
+  const imgD=ctx.createImageData(W,H);
+  for(let py=0;py<H;py++){
+    for(let px=0;px<W;px++){
+      const nx=(px/W-.5)*2,ny=(py/H-.5)*2;
+      if(nx*nx+ny*ny>0.88)continue;
+      let wSum=0,vSum=0;
+      for(const [ch,[rx,ry]] of Object.entries(electrodePos)){
+        const dx=nx-(rx-.5)*2,dy=ny-(ry-.5)*2;
+        const d2=dx*dx+dy*dy;
+        const w=1/(d2+0.001);
+        wSum+=w;vSum+=w*(vals[ch]||0);
+      }
+      const v=(vSum/wSum-mn)/(mx-mn);
+      let r,g,b;
+      if(v<0.25){r=0;g=Math.floor(v*4*158);b=255;}
+      else if(v<0.5){const t=(v-.25)*4;r=0;g=158+Math.floor(t*(228-158));b=Math.floor(255*(1-t));}
+      else if(v<0.75){const t=(v-.5)*4;r=Math.floor(t*220);g=228;b=0;}
+      else{const t=(v-.75)*4;r=220+Math.floor(t*35);g=Math.floor(228*(1-t*.7));b=0;}
+      const idx=(py*W+px)*4;
+      imgD.data[idx]=r;imgD.data[idx+1]=g;imgD.data[idx+2]=b;imgD.data[idx+3]=Math.floor(200*(0.9-Math.sqrt(Math.pow(nx*nx+ny*ny,.5))*.1));
+    }
+  }
+  ctx.putImageData(imgD,0,0);
+
+  ctx.beginPath();ctx.arc(W/2,H/2,W*.44,0,2*Math.PI);
+  ctx.strokeStyle=isDark?'#666':'#999';ctx.lineWidth=1;ctx.stroke();
+
+  const nose=W/2;ctx.beginPath();ctx.moveTo(nose-8,H*.06);ctx.lineTo(nose,H*.01);ctx.lineTo(nose+8,H*.06);
+  ctx.strokeStyle=isDark?'#999':'#666';ctx.lineWidth=1.5;ctx.stroke();
+
+  for(const [ch,[rx,ry]] of Object.entries(electrodePos)){
+    const px=rx*W,py=ry*H;
+    const v=(vals[ch]||0-mn)/(mx-mn);
+    ctx.beginPath();ctx.arc(px,py,7,0,2*Math.PI);
+    ctx.fillStyle=isDark?'rgba(40,40,40,.85)':'rgba(255,255,255,.85)';ctx.fill();
+    ctx.strokeStyle=isDark?'#999':'#555';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle=isDark?'#ddd':'#222';ctx.font='7.5px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(ch,px,py);
+  }
+
+  const lc=document.getElementById('legendCanvas'),lctx=lc.getContext('2d');
+  const grad=lctx.createLinearGradient(0,0,lc.width,0);
+  grad.addColorStop(0,'#009EFF');grad.addColorStop(0.5,'#00E4AA');grad.addColorStop(1,'#FF4400');
+  lctx.fillStyle=grad;lctx.fillRect(0,0,lc.width,lc.height);
+}
+
+function buildRanking(){
+  const band=document.getElementById('topoband').value;
+  const vals=bandBase[band];
+  const sorted=Object.entries(vals).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  const mx=sorted[0][1];
+  const div=document.getElementById('channelRanking');
+  div.innerHTML=sorted.map(([ch,v])=>`
+    <div class="band-bar-wrap">
+      <div class="band-label"><span>${ch}</span><span>${Math.round(v)} µV²</span></div>
+      <div class="band-bar-bg"><div class="band-bar-fill" style="width:${Math.round(v/mx*100)}%;background:#534AB7"></div></div>
+    </div>`).join('');
+}
+
+function initEventCharts(){
+  const times=Array.from({length:30},(_,i)=>i+' s');
+  const evTypes=[0,0,1,0,2,0,1,0,0,2,1,0,0,1,2,0,1,0,2,0,0,1,0,2,1,0,0,1,2,0];
+  if(!charts.evt){
+    charts.evt=new Chart(document.getElementById('eventChart'),{
+      type:'scatter',
+      data:{datasets:[
+        {label:'Left MI',data:evTypes.map((v,i)=>v===0?{x:i,y:1}:null).filter(Boolean),pointStyle:'triangle',pointRadius:8,backgroundColor:'#534AB7'},
+        {label:'Right MI',data:evTypes.map((v,i)=>v===1?{x:i,y:2}:null).filter(Boolean),pointStyle:'rectRot',pointRadius:7,backgroundColor:'#D85A30'},
+        {label:'Rest',data:evTypes.map((v,i)=>v===2?{x:i,y:3}:null).filter(Boolean),pointStyle:'circle',pointRadius:6,backgroundColor:'#888780'},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,
+        scales:{x:{title:{display:true,text:'Time (s)',font:{size:11}},min:0,max:30},
+                y:{min:0,max:4,ticks:{callback:v=>({1:'Left MI',2:'Right MI',3:'Rest'}[v]||''),stepSize:1}}},
+        plugins:{legend:{display:true,position:'right',labels:{boxWidth:10,font:{size:10}}}}}
+    });
+  }
+  const t=Array.from({length:80},(_,i)=>(i-40)/256*1000);
+  if(!charts.erp){
+    charts.erp=new Chart(document.getElementById('erpChart'),{
+      type:'line',
+      data:{labels:t.map(v=>v.toFixed(0)),datasets:[
+        {label:'Left MI',data:t.map(v=>-12*Math.exp(-Math.pow(v-200,2)/8000)+8*Math.exp(-Math.pow(v-400,2)/15000)+(Math.random()-.5)*2),borderColor:'#534AB7',tension:.4,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Right MI',data:t.map(v=>10*Math.exp(-Math.pow(v-250,2)/9000)-6*Math.exp(-Math.pow(v-450,2)/12000)+(Math.random()-.5)*2),borderColor:'#D85A30',tension:.4,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Rest',data:t.map(v=>2*Math.sin(v/80)+(Math.random()-.5)*1.5),borderColor:'#888780',tension:.4,pointRadius:0,borderWidth:1,fill:false},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+        scales:{x:{title:{display:true,text:'Time (ms)',font:{size:11}},ticks:{maxTicksLimit:8}},
+                y:{title:{display:true,text:'µV',font:{size:11}},ticks:{maxTicksLimit:5}}}}
+    });
+  }
+
+  const eventTypes=['Left MI','Right MI','Rest'];
+  const evColors=['badge-purple','badge-red',''];
+  const log=document.getElementById('eventLog');
+  log.innerHTML=Array.from({length:12},(_,i)=>{
+    const t=i*3+Math.floor(rng(i)*2);
+    const type=evTypes[i*2%30];
+    return `<div class="event-row">
+      <span class="event-time">${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}.${Math.floor(rng(i)*9)}</span>
+      <span class="badge ${evColors[type]}" style="${type===2?'background:var(--color-background-secondary);color:var(--color-text-secondary)':''}">${eventTypes[type]}</span>
+      <span class="event-desc" style="font-size:12px">Trial ${i+1} — duration ${(2+rng(i*2)).toFixed(2)}s — quality ${Math.floor(85+rng(i*3)*12)}%</span>
+    </div>`;
+  }).join('');
+}
+
+function initClassCharts(){
+  const classes=['Left','Right','Both','Rest'];
+  const confMatrix=[[84,5,3,2],[4,81,6,5],[3,7,79,4],[1,3,2,90]];
+  if(!charts.cm){
+    charts.cm=new Chart(document.getElementById('cmChart'),{
+      type:'bar',
+      data:{labels:classes,datasets:classes.map((c,ci)=>({
+        label:'Pred '+c,
+        data:confMatrix[ci],
+        backgroundColor:['rgba(83,74,183,.8)','rgba(216,90,48,.8)','rgba(29,158,117,.8)','rgba(136,135,128,.8)'][ci]
+      }))},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,position:'right',labels:{boxWidth:10,font:{size:10}}}},
+        scales:{x:{title:{display:true,text:'True class',font:{size:11}}},
+                y:{title:{display:true,text:'Predicted count',font:{size:11}},max:100,ticks:{maxTicksLimit:5}}}}
+    });
+  }
+  const cspFeatures=['CSP-1','CSP-2','CSP-3','CSP-4','CSP-5','CSP-6','PSD-C3','PSD-C4','PSD-Cz','Asym-β'];
+  if(!charts.csp){
+    charts.csp=new Chart(document.getElementById('cspChart'),{
+      type:'bar',
+      data:{labels:cspFeatures,datasets:[{label:'Feature importance',
+        data:[0.82,0.78,0.65,0.61,0.55,0.52,0.48,0.45,0.38,0.31],
+        backgroundColor:cspFeatures.map((_,i)=>i<6?'rgba(83,74,183,.75)':'rgba(29,158,117,.75)')}]},
+      options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+        plugins:{legend:{display:false}},
+        scales:{x:{title:{display:true,text:'Importance score',font:{size:11}},max:1},y:{ticks:{font:{size:11}}}}}
+    });
+  }
+
+  function rocCurve(auc,seed){
+    const pts=[{x:0,y:0}];
+    for(let i=1;i<=20;i++){const t=i/20;pts.push({x:t,y:Math.min(1,Math.pow(t,1/(2*auc-0.5))*(1+0.03*(rng(seed+i)-.5)))});}
+    pts.push({x:1,y:1});return pts;
+  }
+  if(!charts.roc){
+    charts.roc=new Chart(document.getElementById('rocChart'),{
+      type:'line',
+      data:{datasets:[
+        {label:'Left (0.91)',data:rocCurve(0.91,1),borderColor:'#534AB7',tension:.3,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Right (0.89)',data:rocCurve(0.89,2),borderColor:'#D85A30',tension:.3,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Both (0.86)',data:rocCurve(0.86,3),borderColor:'#1D9E75',tension:.3,pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Rest (0.94)',data:rocCurve(0.94,4),borderColor:'#888780',tension:.3,pointRadius:0,borderWidth:1,fill:false},
+        {label:'Chance',data:[{x:0,y:0},{x:1,y:1}],borderColor:'#ccc',borderDash:[4,4],tension:0,pointRadius:0,borderWidth:1,fill:false},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,parsing:false,
+        plugins:{legend:{display:false}},
+        scales:{x:{type:'linear',min:0,max:1,title:{display:true,text:'False positive rate',font:{size:11}}},
+                y:{min:0,max:1,title:{display:true,text:'True positive rate',font:{size:11}}}}}
+    });
+  }
+}
+
+function updateDuration(){
+  const s=Math.floor((Date.now()-startTime)/1000);
+  document.getElementById('duration').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
+
+function animateBands(){
+  const t=Date.now()/1000;
+  const d=Math.round(25+5*Math.sin(t/3));
+  const th=Math.round(20+4*Math.sin(t/4+1));
+  const a=Math.round(32+8*Math.sin(t/5+2));
+  const b=Math.round(14+3*Math.sin(t/3.5+3));
+  const g=Math.round(9-d-th-a-b+100); // remainder
+  const total=d+th+a+b+g;
+  ['d','t','a','b','g'].forEach((id,i)=>{
+    const vals=[d,th,a,b,g];
+    const pct=Math.round(vals[i]/total*100);
+    document.getElementById(id+'b').textContent=pct+'%';
+    document.getElementById(id+'b-bar').style.width=pct+'%';
+  });
+}
+
+initOverviewCharts();
+setInterval(updateDuration,1000);
+setInterval(animateBands,2000);
+</script>
+</body>
+</html>

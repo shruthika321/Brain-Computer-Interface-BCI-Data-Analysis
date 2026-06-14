@@ -1,0 +1,669 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); background: transparent; color: var(--color-text-primary); }
+
+.nav { display: flex; gap: 4px; padding: 1rem 0 1.5rem; flex-wrap: wrap; }
+.nav button { padding: 6px 14px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 13px; transition: all .15s; }
+.nav button.active { background: var(--color-background-secondary); color: var(--color-text-primary); border-color: var(--color-border-primary); }
+.nav button:hover:not(.active) { background: var(--color-background-secondary); }
+
+.page { display: none; } .page.active { display: block; }
+
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+.metric { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 1rem; }
+.metric .label { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; }
+.metric .value { font-size: 22px; font-weight: 500; }
+.metric .sub { font-size: 11px; color: var(--color-text-tertiary); margin-top: 2px; }
+.metric .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; margin-top: 4px; }
+.badge.green { background: var(--color-background-success); color: var(--color-text-success); }
+.badge.amber { background: var(--color-background-warning); color: var(--color-text-warning); }
+.badge.blue { background: var(--color-background-info); color: var(--color-text-info); }
+
+.card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.card h3 { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); margin-bottom: 1rem; }
+
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media(max-width:520px){ .row2 { grid-template-columns: 1fr; } }
+
+canvas { width: 100% !important; }
+
+.band-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.band-label { font-size: 12px; min-width: 50px; color: var(--color-text-secondary); }
+.band-bar-wrap { flex: 1; background: var(--color-background-secondary); border-radius: 4px; height: 16px; overflow: hidden; }
+.band-bar { height: 100%; border-radius: 4px; transition: width 0.8s ease; }
+.band-val { font-size: 12px; min-width: 36px; text-align: right; font-weight: 500; }
+
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.agent-card { border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 12px; position: relative; }
+.agent-card .a-name { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+.agent-card .a-role { font-size: 11px; color: var(--color-text-secondary); margin-bottom: 8px; }
+.agent-card .a-status { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; }
+.dot.active { background: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.25); }
+.dot.idle { background: #94a3b8; }
+.dot.busy { background: #f59e0b; }
+.a-progress { margin-top: 8px; height: 3px; background: var(--color-background-secondary); border-radius: 2px; overflow: hidden; }
+.a-progress-fill { height: 100%; border-radius: 2px; transition: width 1s ease; }
+
+.timeline { position: relative; }
+.tl-item { display: flex; gap: 12px; margin-bottom: 14px; align-items: flex-start; }
+.tl-icon { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 0.5px solid var(--color-border-secondary); }
+.tl-icon i { font-size: 13px; }
+.tl-body .tl-title { font-size: 13px; font-weight: 500; }
+.tl-body .tl-meta { font-size: 11px; color: var(--color-text-tertiary); margin-top: 2px; }
+
+.pipeline-steps { display: flex; gap: 0; align-items: stretch; flex-wrap: wrap; margin-bottom: 1rem; }
+.ps { flex: 1; min-width: 80px; padding: 10px 8px; border: 0.5px solid var(--color-border-tertiary); background: var(--color-background-primary); position: relative; text-align: center; }
+.ps:first-child { border-radius: var(--border-radius-md) 0 0 var(--border-radius-md); }
+.ps:last-child { border-radius: 0 var(--border-radius-md) var(--border-radius-md) 0; }
+.ps:not(:first-child) { border-left: none; }
+.ps.done { background: var(--color-background-success); }
+.ps.running { background: var(--color-background-warning); }
+.ps .ps-icon { font-size: 18px; margin-bottom: 4px; }
+.ps .ps-label { font-size: 11px; color: var(--color-text-secondary); }
+.ps .ps-status { font-size: 10px; margin-top: 4px; }
+.ps.done .ps-status { color: var(--color-text-success); }
+.ps.running .ps-status { color: var(--color-text-warning); }
+
+.signal-canvas-wrap { position: relative; width: 100%; height: 140px; }
+#sigCanvas { position: absolute; top:0; left:0; width: 100%; height: 100%; }
+
+.intent-btn { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); background: transparent; color: var(--color-text-primary); cursor: pointer; font-size: 13px; margin-bottom: 6px; width: 100%; text-align: left; transition: all .15s; }
+.intent-btn:hover { background: var(--color-background-secondary); border-color: var(--color-border-secondary); }
+.intent-btn.sel { background: var(--color-background-info); border-color: var(--color-border-info); color: var(--color-text-info); }
+.intent-btn .ib-conf { margin-left: auto; font-size: 11px; color: var(--color-text-tertiary); }
+.intent-btn.sel .ib-conf { color: var(--color-text-info); }
+
+.conf-meter { margin: 1rem 0; }
+.conf-track { height: 8px; background: var(--color-background-secondary); border-radius: 4px; overflow: hidden; }
+.conf-fill { height: 100%; border-radius: 4px; background: #378ADD; transition: width 0.6s ease; }
+
+.msg { font-size: 12px; padding: 8px 12px; border-radius: var(--border-radius-md); margin-bottom: 6px; }
+.msg.sys { background: var(--color-background-secondary); color: var(--color-text-secondary); }
+.msg.ai { background: var(--color-background-info); color: var(--color-text-info); }
+.msg.user { background: var(--color-background-success); color: var(--color-text-success); text-align: right; }
+
+.slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.slider-row label { font-size: 12px; color: var(--color-text-secondary); min-width: 90px; }
+.slider-row input { flex: 1; }
+.slider-row span { font-size: 12px; min-width: 32px; text-align: right; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-text-secondary); }
+.legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+select { padding: 4px 8px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-primary); color: var(--color-text-primary); font-size: 12px; }
+
+.log { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 10px; max-height: 160px; overflow-y: auto; font-size: 11px; font-family: var(--font-mono); color: var(--color-text-secondary); }
+.log .le { margin-bottom: 4px; }
+.log .le .ts { color: var(--color-text-tertiary); margin-right: 6px; }
+.log .le.ok .ev { color: var(--color-text-success); }
+.log .le.warn .ev { color: var(--color-text-warning); }
+.log .le.err .ev { color: var(--color-text-danger); }
+.log .le.info .ev { color: var(--color-text-info); }
+
+h2.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<h2 class="sr-only">Brain-Computer Interface Data Analysis and AI Autonomous Agents interactive dashboard</h2>
+
+<div style="display:flex;align-items:baseline;gap:12px;padding:1rem 0 0.5rem">
+  <span style="font-size:18px;font-weight:500">BCI + AI Agents</span>
+  <span style="font-size:12px;color:var(--color-text-tertiary)">Neural-Interface Command Center</span>
+  <span class="badge green" style="margin-left:auto">● Live</span>
+</div>
+
+<nav class="nav">
+  <button class="active" onclick="switchPage('overview')"><i class="ti ti-brain" aria-hidden="true"></i> Overview</button>
+  <button onclick="switchPage('signal')"><i class="ti ti-wave-sine" aria-hidden="true"></i> Signal Analysis</button>
+  <button onclick="switchPage('decode')"><i class="ti ti-cpu" aria-hidden="true"></i> Intent Decoder</button>
+  <button onclick="switchPage('agents')"><i class="ti ti-robot" aria-hidden="true"></i> AI Agents</button>
+  <button onclick="switchPage('pipeline')"><i class="ti ti-timeline" aria-hidden="true"></i> Pipeline</button>
+</nav>
+
+<!-- OVERVIEW -->
+<div id="page-overview" class="page active">
+  <div class="metrics">
+    <div class="metric"><div class="label">Signal Quality</div><div class="value" id="m-sq">94%</div><span class="badge green">Excellent</span></div>
+    <div class="metric"><div class="label">Decode Accuracy</div><div class="value" id="m-da">91.3%</div><span class="badge green">↑ 2.1%</span></div>
+    <div class="metric"><div class="label">Latency</div><div class="value" id="m-lat">47ms</div><span class="badge blue">BCI → Agent</span></div>
+    <div class="metric"><div class="label">Active Agents</div><div class="value">4 / 6</div><span class="badge amber">2 idle</span></div>
+    <div class="metric"><div class="label">Commands Today</div><div class="value" id="m-cmd">1,284</div><span class="badge green">↑ 18%</span></div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <h3>EEG band power</h3>
+      <div id="band-bars"></div>
+    </div>
+    <div class="card">
+      <h3>Agent activity log</h3>
+      <div class="log" id="activity-log"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>System architecture flow</h3>
+    <svg width="100%" viewBox="0 0 640 130" role="img" aria-label="BCI to AI Agent pipeline: scalp to amplifier to feature extraction to AI decoder to agent orchestrator to action">
+      <title>BCI to AI Agent pipeline</title>
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <g class="c-teal"><rect x="10" y="40" width="86" height="50" rx="8" stroke-width="0.5"/>
+        <text class="th" x="53" y="62" text-anchor="middle" dominant-baseline="central" style="font-size:12px">Scalp</text>
+        <text class="ts" x="53" y="78" text-anchor="middle" dominant-baseline="central">EEG electrodes</text></g>
+      <line x1="96" y1="65" x2="116" y2="65" stroke="#1D9E75" stroke-width="1" marker-end="url(#a2)"/>
+      <g class="c-blue"><rect x="116" y="40" width="86" height="50" rx="8" stroke-width="0.5"/>
+        <text class="th" x="159" y="62" text-anchor="middle" dominant-baseline="central" style="font-size:12px">Amplifier</text>
+        <text class="ts" x="159" y="78" text-anchor="middle" dominant-baseline="central">Filter &amp; ADC</text></g>
+      <line x1="202" y1="65" x2="222" y2="65" stroke="#378ADD" stroke-width="1" marker-end="url(#a2)"/>
+      <g class="c-purple"><rect x="222" y="40" width="96" height="50" rx="8" stroke-width="0.5"/>
+        <text class="th" x="270" y="62" text-anchor="middle" dominant-baseline="central" style="font-size:12px">Features</text>
+        <text class="ts" x="270" y="78" text-anchor="middle" dominant-baseline="central">Bands, CSP, ICA</text></g>
+      <line x1="318" y1="65" x2="338" y2="65" stroke="#7F77DD" stroke-width="1" marker-end="url(#a2)"/>
+      <g class="c-amber"><rect x="338" y="40" width="86" height="50" rx="8" stroke-width="0.5"/>
+        <text class="th" x="381" y="62" text-anchor="middle" dominant-baseline="central" style="font-size:12px">AI Decoder</text>
+        <text class="ts" x="381" y="78" text-anchor="middle" dominant-baseline="central">CNN + LSTM</text></g>
+      <line x1="424" y1="65" x2="444" y2="65" stroke="#BA7517" stroke-width="1" marker-end="url(#a2)"/>
+      <g class="c-coral"><rect x="444" y="40" width="90" height="50" rx="8" stroke-width="0.5"/>
+        <text class="th" x="489" y="62" text-anchor="middle" dominant-baseline="central" style="font-size:12px">Orchestrator</text>
+        <text class="ts" x="489" y="78" text-anchor="middle" dominant-baseline="central">Agent router</text></g>
+      <line x1="534" y1="65" x2="554" y2="65" stroke="#D85A30" stroke-width="1" marker-end="url(#a2)"/>
+      <g class="c-green"><rect x="554" y="40" width="76" height="50" rx="8" stroke-width="0.5"/>
+        <text class="th" x="592" y="62" text-anchor="middle" dominant-baseline="central" style="font-size:12px">Actions</text>
+        <text class="ts" x="592" y="78" text-anchor="middle" dominant-baseline="central">Devices, UI</text></g>
+      <text class="ts" x="320" y="118" text-anchor="middle">end-to-end latency target: &lt;50ms</text>
+    </svg>
+  </div>
+</div>
+
+<!-- SIGNAL ANALYSIS -->
+<div id="page-signal" class="page">
+  <div class="card">
+    <h3>Live EEG signal simulation</h3>
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <select id="ch-sel" onchange="resetSig()">
+        <option>Channel: Cz (Motor cortex)</option>
+        <option>Channel: Pz (Parietal)</option>
+        <option>Channel: Fz (Frontal)</option>
+        <option>Channel: Oz (Occipital)</option>
+      </select>
+      <span class="badge green" id="sig-quality">SNR: 18.4 dB</span>
+      <button onclick="triggerEvent()" style="margin-left:auto">Trigger event ↗</button>
+    </div>
+    <div class="signal-canvas-wrap"><canvas id="sigCanvas" role="img" aria-label="Live EEG signal oscillating waveform"></canvas></div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <h3>Frequency spectrum (FFT)</h3>
+      <div style="position:relative;height:200px"><canvas id="fftChart" role="img" aria-label="FFT power spectrum showing delta through gamma bands"></canvas></div>
+      <div class="legend" style="margin-top:8px">
+        <span class="legend-item"><span class="legend-dot" style="background:#5DCAA5"></span>Delta 0–4Hz</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#7F77DD"></span>Theta 4–8Hz</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#378ADD"></span>Alpha 8–13Hz</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#EF9F27"></span>Beta 13–30Hz</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#D85A30"></span>Gamma &gt;30Hz</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Artifact rejection</h3>
+      <div style="margin-bottom:12px">
+        <div class="slider-row"><label>Notch filter</label><input type="range" min="0" max="1" step="1" value="1" oninput="updateFilters()"><span id="nf-v">On</span></div>
+        <div class="slider-row"><label>High-pass (Hz)</label><input type="range" min="0.1" max="4" step="0.1" value="0.5" oninput="document.getElementById('hp-v').textContent=parseFloat(this.value).toFixed(1)"><span id="hp-v">0.5</span></div>
+        <div class="slider-row"><label>Low-pass (Hz)</label><input type="range" min="40" max="120" step="1" value="80" oninput="document.getElementById('lp-v').textContent=this.value"><span id="lp-v">80</span></div>
+        <div class="slider-row"><label>ICA components</label><input type="range" min="1" max="20" step="1" value="10" oninput="document.getElementById('ica-v').textContent=this.value"><span id="ica-v">10</span></div>
+      </div>
+      <div style="font-size:12px;color:var(--color-text-secondary)">Artifacts removed</div>
+      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
+        <span class="badge green">EMG muscle</span>
+        <span class="badge green">EOG eye-blink</span>
+        <span class="badge amber">ECG heartbeat</span>
+        <span class="badge blue">Line noise 50Hz</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>64-channel topographic map (simulated)</h3>
+    <canvas id="topoCanvas" width="640" height="180" role="img" aria-label="Topographic brain map showing electrode activity across 64 channels" style="width:100%;height:180px;border-radius:8px"></canvas>
+  </div>
+</div>
+
+<!-- INTENT DECODER -->
+<div id="page-decode" class="page">
+  <div class="row2">
+    <div class="card">
+      <h3>Motor imagery classifier</h3>
+      <p style="font-size:12px;color:var(--color-text-secondary);margin-bottom:12px">CNN-LSTM model decoding intended movement from beta-band suppression (ERD) patterns.</p>
+      <div id="intent-btns"></div>
+      <div class="conf-meter">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+          <span style="color:var(--color-text-secondary)">Confidence</span>
+          <span id="conf-val" style="font-weight:500">87%</span>
+        </div>
+        <div class="conf-track"><div class="conf-fill" id="conf-fill" style="width:87%"></div></div>
+      </div>
+      <div style="font-size:12px;color:var(--color-text-secondary)">Model: <strong style="font-weight:500">EEGNet-v2 + FBCSP</strong> · Trained on 4800 trials · F1: 0.912</div>
+    </div>
+    <div class="card">
+      <h3>Decoding history</h3>
+      <div id="decode-history" style="max-height:260px;overflow-y:auto"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Event-related desynchronization (ERD) map</h3>
+    <canvas id="erdCanvas" width="640" height="140" role="img" aria-label="ERD power map showing motor cortex desynchronization during left and right hand imagery" style="width:100%;height:140px;border-radius:8px"></canvas>
+    <div class="legend" style="margin-top:8px">
+      <span class="legend-item"><span class="legend-dot" style="background:#3B8BD4"></span>ERD (desync — intent)</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#D85A30"></span>ERS (sync — rest)</span>
+    </div>
+  </div>
+</div>
+
+<!-- AI AGENTS -->
+<div id="page-agents" class="page">
+  <div class="metrics">
+    <div class="metric"><div class="label">Tasks completed</div><div class="value">342</div><span class="badge green">Today</span></div>
+    <div class="metric"><div class="label">Avg response</div><div class="value">230ms</div><span class="badge blue">Agent latency</span></div>
+    <div class="metric"><div class="label">Success rate</div><div class="value">96.8%</div><span class="badge green">↑ 1.2%</span></div>
+    <div class="metric"><div class="label">Collab. actions</div><div class="value">89</div><span class="badge amber">Multi-agent</span></div>
+  </div>
+
+  <div class="agent-grid" id="agent-grid"></div>
+
+  <div class="card" style="margin-top:1rem">
+    <h3>Multi-agent message bus</h3>
+    <div id="msg-bus"></div>
+  </div>
+</div>
+
+<!-- PIPELINE -->
+<div id="page-pipeline" class="page">
+  <div class="card">
+    <h3>BCI processing pipeline</h3>
+    <div class="pipeline-steps" id="pipe-steps"></div>
+    <div style="font-size:12px;color:var(--color-text-secondary);margin-top:8px">Total pipeline latency: <strong style="font-weight:500">47ms</strong> · Throughput: <strong style="font-weight:500">250 Hz</strong></div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <h3>Event timeline</h3>
+      <div id="timeline"></div>
+    </div>
+    <div class="card">
+      <h3>System log</h3>
+      <div class="log" id="sys-log"></div>
+      <button onclick="clearLog()" style="margin-top:8px;font-size:11px">Clear log ↗</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Performance over time (last 60s)</h3>
+    <div style="position:relative;height:200px"><canvas id="perfChart" role="img" aria-label="Line chart showing decode accuracy and latency over time"></canvas></div>
+    <div class="legend" style="margin-top:8px">
+      <span class="legend-item"><span class="legend-dot" style="background:#378ADD"></span>Decode accuracy</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#D85A30;clip-path:polygon(0 100%,100% 100%,50% 0)"></span>Latency (ms)</span>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+Chart.defaults.color = isDark ? '#9c9a92' : '#5f5e5a';
+Chart.defaults.borderColor = isDark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)';
+
+function switchPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if(id==='signal') { setTimeout(initSignalPage, 50); }
+  if(id==='pipeline') { setTimeout(initPipelinePage, 50); }
+}
+
+// BAND BARS
+const bands = [
+  {name:'Delta', pct:12, color:'#5DCAA5'},
+  {name:'Theta', pct:18, color:'#7F77DD'},
+  {name:'Alpha', pct:34, color:'#378ADD'},
+  {name:'Beta', pct:28, color:'#EF9F27'},
+  {name:'Gamma', pct:8, color:'#D85A30'},
+];
+function renderBands() {
+  const el = document.getElementById('band-bars');
+  el.innerHTML = bands.map(b => `
+    <div class="band-row">
+      <span class="band-label">${b.name}</span>
+      <div class="band-bar-wrap"><div class="band-bar" style="width:${b.pct}%;background:${b.color}"></div></div>
+      <span class="band-val" style="color:${b.color}">${b.pct}%</span>
+    </div>`).join('');
+}
+renderBands();
+
+// ACTIVITY LOG
+const logLines = [
+  {t:'14:23:01', e:'Agent:Motor decoded LEFT_HAND intent (conf 91%)', cls:'ok'},
+  {t:'14:23:01', e:'Agent:Cursor moved -42px on x-axis', cls:'ok'},
+  {t:'14:22:58', e:'Artifact detected: eye-blink → suppressed', cls:'warn'},
+  {t:'14:22:55', e:'Agent:Speech prepared utterance buffer', cls:'info'},
+  {t:'14:22:53', e:'Intent IDLE sustained >200ms → agent standby', cls:'info'},
+  {t:'14:22:50', e:'Beta ERD onset at Cz, C3: –34% vs baseline', cls:'ok'},
+  {t:'14:22:47', e:'Agent:Navigation confirmed door-open command', cls:'ok'},
+  {t:'14:22:44', e:'SNR degraded channel C4: 11.2 dB (threshold 12)', cls:'warn'},
+];
+function renderLog(elId, lines) {
+  document.getElementById(elId).innerHTML = lines.map(l=>
+    `<div class="le ${l.cls}"><span class="ts">${l.t}</span><span class="ev">${l.e}</span></div>`).join('');
+}
+renderLog('activity-log', logLines);
+
+// SIGNAL CANVAS
+let sigAnim, sigT=0, eventBurst=0;
+function resetSig() { sigT=0; }
+function triggerEvent() { eventBurst=40; }
+function initSignalPage() {
+  const canvas = document.getElementById('sigCanvas');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth * devicePixelRatio;
+  canvas.height = canvas.offsetHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const W = canvas.offsetWidth, H = canvas.offsetHeight;
+
+  cancelAnimationFrame(sigAnim);
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    ctx.beginPath();
+    ctx.strokeStyle = isDark ? 'rgba(59,139,212,0.9)' : '#1D5FA5';
+    ctx.lineWidth = 1.5;
+    for(let x=0;x<W;x++) {
+      const t2 = (sigT+x)*0.05;
+      const burst = eventBurst > 0 ? Math.sin(t2*6)*2.5 : 0;
+      const y = H/2
+        + Math.sin(t2*0.8)*18         // alpha wave
+        + Math.sin(t2*2.1)*8          // beta
+        + Math.sin(t2*0.3)*5          // slow drift
+        + (Math.random()-0.5)*3       // noise
+        + burst;
+      if(x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    // event marker
+    if(eventBurst===40) {
+      ctx.strokeStyle='#EF9F27'; ctx.lineWidth=1.5;
+      ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.moveTo(W/2,0); ctx.lineTo(W/2,H); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle='#EF9F27'; ctx.font='11px sans-serif';
+      ctx.fillText('Event',W/2+4,14);
+    }
+    if(eventBurst>0) eventBurst--;
+    sigT+=2;
+    sigAnim = requestAnimationFrame(draw);
+  }
+  draw();
+  initFFT();
+  initTopo();
+}
+
+// FFT Chart
+let fftChart;
+function initFFT() {
+  const el = document.getElementById('fftChart');
+  if(!el) return;
+  if(fftChart) { fftChart.destroy(); fftChart=null; }
+  const freqs = Array.from({length:40},(_,i)=>i*2);
+  const power = freqs.map(f => {
+    if(f<4) return 15+Math.random()*5;
+    if(f<8) return 12+Math.random()*4;
+    if(f<13) return 28+Math.random()*8;
+    if(f<30) return 18+Math.random()*6;
+    return 5+Math.random()*4;
+  });
+  const colors = freqs.map(f => f<4?'#5DCAA5':f<8?'#7F77DD':f<13?'#378ADD':f<30?'#EF9F27':'#D85A30');
+  fftChart = new Chart(el, {
+    type:'bar',
+    data:{ labels: freqs, datasets:[{ data: power, backgroundColor: colors, borderWidth:0, borderRadius:2 }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{maxTicksLimit:10,font:{size:10}},grid:{display:false}}, y:{ticks:{font:{size:10}},title:{display:true,text:'Power (μV²/Hz)',font:{size:10}}} }
+    }
+  });
+}
+
+// Topo
+function initTopo() {
+  const c = document.getElementById('topoCanvas');
+  if(!c) return;
+  const ctx = c.getContext('2d');
+  c.width = c.offsetWidth * devicePixelRatio;
+  c.height = 180 * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const W = c.offsetWidth, H = 180;
+  ctx.fillStyle = isDark?'#2c2c2a':'#f1efe8';
+  ctx.fillRect(0,0,W,H);
+  const cx=W/2, cy=H/2;
+  const electrodes = [
+    {x:0,y:-0.9,v:0.2},{x:0,y:0,v:0.85},{x:0,y:0.85,v:0.4},
+    {x:-0.6,y:-0.5,v:0.95},{x:0.6,y:-0.5,v:0.3},{x:-0.6,y:0.5,v:0.6},{x:0.6,y:0.5,v:0.5},
+    {x:-0.95,y:0,v:0.7},{x:0.95,y:0,v:0.2},{x:-0.4,y:-0.8,v:0.45},{x:0.4,y:-0.8,v:0.6},
+    {x:0,y:-0.5,v:0.75},{x:-0.3,y:0.2,v:0.9},{x:0.3,y:0.2,v:0.35},
+  ];
+  const rad = Math.min(W,H)*0.42;
+  // draw head
+  ctx.beginPath(); ctx.arc(cx,cy,rad,0,Math.PI*2);
+  ctx.strokeStyle=isDark?'rgba(255,255,255,.3)':'rgba(0,0,0,.3)'; ctx.lineWidth=1.5; ctx.stroke();
+  // heatmap via electrodes
+  electrodes.forEach(e => {
+    const ex=cx+e.x*rad*0.9, ey=cy+e.y*rad*0.9;
+    const g=ctx.createRadialGradient(ex,ey,2,ex,ey,rad*0.38);
+    const v=e.v;
+    const r=Math.round(v*255*(v>0.5?1:0.3));
+    const b=Math.round((1-v)*255*(v<0.5?1:0.3));
+    g.addColorStop(0,`rgba(${r},60,${b},0.55)`);
+    g.addColorStop(1,`rgba(${r},60,${b},0)`);
+    ctx.beginPath(); ctx.arc(ex,ey,rad*0.38,0,Math.PI*2);
+    ctx.fillStyle=g; ctx.fill();
+  });
+  // electrode dots
+  electrodes.forEach(e => {
+    const ex=cx+e.x*rad*0.9, ey=cy+e.y*rad*0.9;
+    ctx.beginPath(); ctx.arc(ex,ey,4,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.85)'; ctx.fill();
+    ctx.strokeStyle=isDark?'rgba(255,255,255,.5)':'rgba(0,0,0,.5)'; ctx.lineWidth=1; ctx.stroke();
+  });
+}
+
+// INTENT DECODER
+const intents = [
+  {name:'Left hand', conf:91, color:'#378ADD', icon:'ti-hand-finger'},
+  {name:'Right hand', conf:87, color:'#D85A30', icon:'ti-hand-finger'},
+  {name:'Feet', conf:62, color:'#EF9F27', icon:'ti-shoe'},
+  {name:'Tongue', conf:44, color:'#7F77DD', icon:'ti-text-recognition'},
+  {name:'Idle / rest', conf:12, color:'#5DCAA5', icon:'ti-zzz'},
+];
+let selIntent = 0;
+function renderIntentBtns() {
+  document.getElementById('intent-btns').innerHTML = intents.map((it,i)=>`
+    <button class="intent-btn ${i===selIntent?'sel':''}" onclick="selectIntent(${i})">
+      <i class="ti ${it.icon}" aria-hidden="true"></i> ${it.name}
+      <span class="ib-conf">${it.conf}%</span>
+    </button>`).join('');
+  document.getElementById('conf-fill').style.width=intents[selIntent].conf+'%';
+  document.getElementById('conf-val').textContent=intents[selIntent].conf+'%';
+}
+function selectIntent(i) { selIntent=i; renderIntentBtns(); addDecodeHistory(intents[i]); }
+renderIntentBtns();
+
+const decodeHistory = [];
+function addDecodeHistory(it) {
+  const now = new Date();
+  const t = now.toLocaleTimeString();
+  decodeHistory.unshift({t,name:it.name,conf:it.conf,color:it.color});
+  renderDecodeHistory();
+}
+function renderDecodeHistory() {
+  document.getElementById('decode-history').innerHTML = decodeHistory.slice(0,10).map(d=>`
+    <div class="tl-item">
+      <div class="tl-icon" style="background:${d.color}22;border-color:${d.color}55">
+        <i class="ti ti-brain" style="font-size:13px;color:${d.color}" aria-hidden="true"></i></div>
+      <div class="tl-body">
+        <div class="tl-title">${d.name} <span style="font-weight:400;color:var(--color-text-secondary)">· ${d.conf}%</span></div>
+        <div class="tl-meta">${d.t}</div>
+      </div>
+    </div>`).join('');
+}
+addDecodeHistory(intents[0]);
+
+// ERD canvas
+function initERD() {
+  const c = document.getElementById('erdCanvas');
+  if(!c) return;
+  const ctx = c.getContext('2d');
+  c.width = c.offsetWidth * devicePixelRatio;
+  c.height = 140 * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const W = c.offsetWidth, H = 140;
+  ctx.fillStyle = isDark?'#2c2c2a':'#f1efe8';
+  ctx.fillRect(0,0,W,H);
+  // draw time-frequency ERD map
+  const times=60, freqs=20;
+  const cellW=W/times, cellH=H/freqs;
+  for(let t=0;t<times;t++) for(let f=0;f<freqs;f++) {
+    const fHz=f*2+8;
+    const inMotor = t>20&&t<50&&fHz>13&&fHz<30;
+    const val = inMotor ? -(0.3+Math.random()*0.6) : (Math.random()*0.3);
+    const r=val<0?59:216, g=val<0?139:90, b=val<0?212:48;
+    ctx.fillStyle=`rgba(${r},${g},${b},${Math.abs(val)*0.85+0.05})`;
+    ctx.fillRect(t*cellW, H-(f+1)*cellH, cellW, cellH);
+  }
+  ctx.fillStyle=isDark?'rgba(255,255,255,.6)':'rgba(0,0,0,.6)';
+  ctx.font=`${10*devicePixelRatio/devicePixelRatio}px sans-serif`;
+  ctx.fillText('13Hz',2,H-50); ctx.fillText('30Hz',2,H-100);
+  ctx.fillText('Movement onset →',W/2-50,H-5);
+}
+setTimeout(initERD, 100);
+
+// AGENTS
+const agents = [
+  {name:'MotorAgent', role:'Limb movement decode', status:'active', pct:72, col:'#378ADD'},
+  {name:'SpeechAgent', role:'Imagined speech BCI', status:'busy', pct:45, col:'#EF9F27'},
+  {name:'CursorAgent', role:'2D pointer control', status:'active', pct:88, col:'#5DCAA5'},
+  {name:'NavAgent', role:'Wheelchair navigation', status:'idle', pct:0, col:'#7F77DD'},
+  {name:'SpellerAgent', role:'P300 letter speller', status:'active', pct:61, col:'#D85A30'},
+  {name:'MonitorAgent', role:'Seizure detection', status:'active', pct:99, col:'#1D9E75'},
+];
+function renderAgents() {
+  document.getElementById('agent-grid').innerHTML = agents.map(a=>`
+    <div class="agent-card">
+      <div class="a-name">${a.name}</div>
+      <div class="a-role">${a.role}</div>
+      <div class="a-status"><span class="dot ${a.status}"></span>${a.status}</div>
+      <div class="a-progress"><div class="a-progress-fill" style="width:${a.pct}%;background:${a.col}"></div></div>
+    </div>`).join('');
+}
+renderAgents();
+
+const messages = [
+  {from:'MotorAgent', to:'CursorAgent', text:'Intent: LEFT_HAND conf:91%', cls:'ai'},
+  {from:'System', to:'all', text:'New trial started — motor imagery window open', cls:'sys'},
+  {from:'CursorAgent', to:'UI', text:'Cursor delta applied: x=-42 y=+8', cls:'user'},
+  {from:'SpellerAgent', to:'SpeechAgent', text:'Letter "H" selected — forwarding to buffer', cls:'ai'},
+  {from:'MonitorAgent', to:'System', text:'EEG stable — no epileptiform discharges', cls:'sys'},
+];
+document.getElementById('msg-bus').innerHTML = messages.map(m=>`
+  <div class="msg ${m.cls}"><strong>${m.from}→${m.to}:</strong> ${m.text}</div>`).join('');
+
+// PIPELINE
+const pipeSteps = [
+  {label:'Acquire', icon:'ti-antenna', status:'done'},
+  {label:'Filter', icon:'ti-adjustments', status:'done'},
+  {label:'Epoch', icon:'ti-clock', status:'done'},
+  {label:'Features', icon:'ti-math-function', status:'done'},
+  {label:'Classify', icon:'ti-cpu', status:'running'},
+  {label:'Route', icon:'ti-git-branch', status:''},
+  {label:'Execute', icon:'ti-player-play', status:''},
+];
+function initPipelinePage() {
+  document.getElementById('pipe-steps').innerHTML = pipeSteps.map(s=>`
+    <div class="ps ${s.status}">
+      <div class="ps-icon"><i class="ti ${s.icon}" aria-hidden="true"></i></div>
+      <div class="ps-label">${s.label}</div>
+      <div class="ps-status">${s.status||'pending'}</div>
+    </div>`).join('');
+
+  const tl = [
+    {icon:'ti-brain',color:'#5DCAA5', title:'Session started', meta:'14:00:00'},
+    {icon:'ti-adjustments',color:'#378ADD', title:'Baseline recorded (60s)', meta:'14:01:02'},
+    {icon:'ti-cpu',color:'#7F77DD', title:'Classifier loaded — EEGNet-v2', meta:'14:01:10'},
+    {icon:'ti-check',color:'#1D9E75', title:'First intent decoded successfully', meta:'14:01:45'},
+    {icon:'ti-robot',color:'#EF9F27', title:'Agent orchestrator online', meta:'14:02:00'},
+    {icon:'ti-alert-triangle',color:'#D85A30', title:'Artifact spike suppressed', meta:'14:14:22'},
+  ];
+  document.getElementById('timeline').innerHTML = tl.map(t=>`
+    <div class="tl-item">
+      <div class="tl-icon" style="background:${t.color}22;border-color:${t.color}44">
+        <i class="ti ${t.icon}" style="font-size:13px;color:${t.color}" aria-hidden="true"></i></div>
+      <div class="tl-body"><div class="tl-title">${t.title}</div><div class="tl-meta">${t.meta}</div></div>
+    </div>`).join('');
+
+  renderLog('sys-log', logLines.concat([
+    {t:'14:22:40', e:'Pipeline tick 3412 — all stages nominal', cls:'info'},
+    {t:'14:22:38', e:'Agent:Motor task assigned in 3.2ms', cls:'ok'},
+    {t:'14:22:36', e:'FFT computed 256-point Hanning window', cls:'info'},
+  ]));
+  initPerfChart();
+}
+
+let perfChart;
+function initPerfChart() {
+  const el = document.getElementById('perfChart');
+  if(!el) return;
+  if(perfChart){perfChart.destroy();perfChart=null;}
+  const labels = Array.from({length:60},(_,i)=>i%10===0?`${i}s`:'');
+  const acc = Array.from({length:60},()=>Math.round(88+Math.random()*6));
+  const lat = Array.from({length:60},()=>Math.round(40+Math.random()*20));
+  perfChart = new Chart(el, {
+    type:'line',
+    data:{labels, datasets:[
+      {label:'Accuracy %',data:acc,borderColor:'#378ADD',backgroundColor:'rgba(55,138,221,.1)',pointRadius:0,tension:0.4,borderWidth:1.5,fill:true},
+      {label:'Latency ms',data:lat,borderColor:'#D85A30',backgroundColor:'rgba(216,90,48,.1)',pointRadius:0,tension:0.4,borderWidth:1.5,borderDash:[4,3],fill:true},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10}}},y:{ticks:{font:{size:10}}}}
+    }
+  });
+}
+
+function clearLog() { document.getElementById('sys-log').innerHTML='<div class="le info"><span class="ts">now</span><span class="ev">Log cleared</span></div>'; }
+function updateFilters() {
+  const v=document.getElementById('nf-v');
+  if(v) v.textContent=event.target.value==='1'?'On':'Off';
+}
+
+// live metric animation
+setInterval(()=>{
+  const sq=document.getElementById('m-sq');
+  const da=document.getElementById('m-da');
+  const lat=document.getElementById('m-lat');
+  const cmd=document.getElementById('m-cmd');
+  if(sq) sq.textContent=Math.round(91+Math.random()*6)+'%';
+  if(da) da.textContent=(89+Math.random()*4).toFixed(1)+'%';
+  if(lat) lat.textContent=Math.round(40+Math.random()*18)+'ms';
+  if(cmd){ const v=parseInt(cmd.textContent.replace(',',''))+Math.round(Math.random()*3); cmd.textContent=v.toLocaleString(); }
+}, 2500);
+</script>
+</body>
+</html>
